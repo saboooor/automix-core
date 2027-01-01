@@ -1,6 +1,6 @@
 # AutoMix Core
 
-A Java 8 library for beat-matched transitions in [Saboor Patches for Apple Music](https://github.com/saboooor/apple-music-patches) and [vc-addon-discs](https://github.com/saboooor/media-vc-addon). No runtime dependencies, Android SDK, server, account, or network access are needed to process audio.
+A Java 8 library for beat-matched transitions in [Saboor Patches for Apple Music](https://github.com/saboooor/apple-music-patches) and [vc-addon-discs](https://github.com/saboooor/media-vc-addon). The main JAR has no runtime dependencies. Optional two-stem mixing uses a local vocal separation model. The [Android-compatible spectrum module](mdx/ORIGIN.md) and [server worker](worker/README.md) are separate builds.
 
 ## What the listener hears
 
@@ -17,6 +17,14 @@ AutoMix picks whole four-beat bars based on tempo, beat confidence, energy, key 
 
 A clear, uncrowded beat can repeat twice around the bass change. Five-millisecond crossfades smooth the joins. Repeats replace frames in place, so the queue and video keep moving. The loop adds no playback time. A late cue, interrupted stream or near-silent phrase cancels the repeat.
 
+## Optional stem mixing
+
+**Vocals first** brings the next singer in over the current backing. **Beat first** puts the next backing under the current singer. The latter skips the outgoing beat loop so a line of singing cannot get caught in it. The model estimates a vocal waveform. Subtracting that estimate from the original gives one backing track containing drums, bass and other instruments. Vocal bleed and artifacts are possible.
+
+Both players leave this feature off by default. It applies to beat-matched overlaps of at least eight seconds. The Android player reuses the optional **On-device vocal separation** patch and its downloaded model. The server plugin sends the two decks to one optional [local worker](worker/README.md). No audio needs to leave the device.
+
+Each active decoder reads ahead by 7.5 seconds of audio. The extra startup time depends on how quickly it can fetch and decode the source. The player continues using its original sample rate and passes a stereo 44.1 kHz analysis copy to the model. The mixer subtracts the time-aligned vocal estimate at the source rate. At sustained playback speed, one CPU or accelerator has to process two 5.92-second windows every four seconds. The ordinary blend remains available if either estimate falls behind, a worker fails or the signal is invalid.
+
 ## Use the library
 
 Build with JDK 21 and the Gradle wrapper. The compiled library targets Java 8.
@@ -25,7 +33,7 @@ Build with JDK 21 and the Gradle wrapper. The compiled library targets Java 8.
 ./gradlew clean build
 ```
 
-The [release](https://github.com/saboooor/automix-core/releases/tag/v1.0.0) includes the library JAR, sources and SHA-256 checksums. For a source dependency, declare the repository in `settings.gradle.kts` and the tagged module in the consuming project.
+The [prerelease](https://github.com/saboooor/automix-core/releases/tag/v1.1.0-dev.1) includes the JARs, sources and SHA-256 checksums. For a source dependency, declare the repository in `settings.gradle.kts` and the tagged module in the consuming project.
 
 ```kotlin
 // settings.gradle.kts
@@ -44,7 +52,7 @@ if (localAutoMix != null) {
 ```kotlin
 // build.gradle.kts
 dependencies {
-    implementation("ca.saboor:automix-core:v1.0.0")
+    implementation("ca.saboor:automix-core:v1.1.0-dev.1")
 }
 ```
 
@@ -60,6 +68,15 @@ Both players pin the Git tag in `gradle/libs.versions.toml`. To test a local che
 
 Player-specific work stays in the adapters. Apple Music supplies analysis, renderer clocks and ordinary or lossless PCM. The jukebox analyzes local audio and tracks transmitted frames and decoder queues. The players own their time stretchers, settings and UI.
 
+## Attach a separator
+
+Create a `StemStream` for each eligible decoder at the start of its track. Supply a bounded executor and a `VocalModel` implementation. The host owns the model and its lifetime. Submit work to a background thread. The shared engine never waits on the model from the rendering path.
+
+* At the start of a scheduled transition, check `StemMix.eligible` and create one `StemMix` for the pair. Pass `outgoing` and `incoming` to the corresponding streams. Call `update` on the playback clock with progress from zero through one. Use `allowBeatLoop` when scheduling the loop.
+* Call `prepare(deck)` before each packet, using a null deck outside transitions. Push one frame at a time. Only when `push` returns true, forward `left()` and `right()` to the time stretcher. Scale the transition filter via `shape.withStems(stream.amount())`. Apply the normal deck gains. Mono input can be duplicated into both channels.
+* At end of input, call `finish` and drain the remaining frames in packets, still calling `prepare`. On seek or stop, call `cancel` and discard the stream. Call `stop` on the pair before replacing it.
+* One decoder submits at most one job at a time. Each 4-second step uses 400 ms of history, 950 ms of extra coverage and a 300 ms crossfade into the next estimate. A missed seam disables the pair for the rest of that blend. `active()` means the effect is audible, while `ready()` reports the availability of both estimates.
+
 ## License
 
-[MIT](LICENSE). Keep the notice with redistributed copies. The shared code originated in the [AutoMix module in Saboor Patches](https://github.com/saboooor/apple-music-patches/tree/7cc9b062546cd007e47f5f8a6fd77a285e107ef0/automix-core). The Gradle wrapper carries its own license headers.
+The main library is [MIT](LICENSE). The optional [MDX module](mdx/ORIGIN.md) and [worker](worker/README.md) use the [GPLv3 license](mdx/LICENSE) with the original [notice](mdx/NOTICE). The model and ONNX Runtime have their own licenses and are obtained separately. Keep the notice with redistributed copies. The shared code originated in the [AutoMix module in Saboor Patches](https://github.com/saboooor/apple-music-patches/tree/7cc9b062546cd007e47f5f8a6fd77a285e107ef0/automix-core). The Gradle wrapper carries its own license headers.

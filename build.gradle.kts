@@ -3,7 +3,17 @@ plugins {
 }
 
 group = "ca.saboor"
-version = "1.0.0"
+version = "1.1.0-dev.1"
+
+subprojects {
+    group = rootProject.group
+    version = rootProject.version
+    repositories { mavenCentral() }
+    tasks.withType<Jar>().configureEach {
+        isPreserveFileTimestamps = false
+        isReproducibleFileOrder = true
+    }
+}
 
 java {
     withSourcesJar()

@@ -1,5 +1,7 @@
 /.gradle/
 /build/
+/mdx/build/
+/worker/build/
 /.idea/
 *.iml
 *.log

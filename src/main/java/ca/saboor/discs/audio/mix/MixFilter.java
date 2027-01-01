@@ -18,6 +18,13 @@ public final class MixFilter {
             this.incoming = incoming;
         }
 
+        /** As real stems come in, back off filters that would remove the remaining voice or bass. */
+        public Shape withStems(double amount) {
+            if (this == FLAT || !(amount > 0)) return this;
+            double dry = 1 - Math.min(1, amount);
+            return new Shape(1 - dry * (1 - bass), cut * dry, hz, incoming);
+        }
+
         public static Shape at(double progress, boolean incoming, double centreRisk, boolean sweep) {
             return at(progress, incoming, centreRisk, sweep, 0);
         }

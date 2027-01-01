@@ -35,7 +35,8 @@ public class BeatLoopTest {
             BeatLoop.Cue loop = cue(n);
             assertEquals(n >= 64 ? 8 : n >= 32 ? 4 : n >= 16 ? 2 : 1, loop.beats);
             assertEquals(n * 250, loop.captureAtMs + loop.phraseMs, .01);
-            assertTrue(loop.captureAtMs + 3 * loop.phraseMs <= n * 500 * .75);
+            assertTrue(loop.repeats >= 3 && loop.repeats <= 6);
+            assertTrue(loop.captureAtMs + (1 + loop.repeats) * loop.phraseMs <= n * 500 * .9375);
         }
         assertNull(cue(10));
         assertNull(cue(68));
@@ -58,7 +59,8 @@ public class BeatLoopTest {
                 BeatLoop.Cue cue = BeatLoop.plan(468.75, beats, .9, 0, 1.024);
                 int n = (int) Math.round(rate * cue.phraseMs / 1000);
                 int seam = rate * 5 / 1000;
-                int end = 3 * n + seam + 90;
+                int release = (1 + cue.repeats) * n;
+                int end = release + 90;
                 float[][] data = new float[2][end + 18];
                 for (int ch = 0; ch < 2; ch++) {
                     for (int i = 0; i < data[ch].length; i++) {
@@ -78,7 +80,7 @@ public class BeatLoopTest {
                     for (int i = -offset; i < end + offset; i++) {
                         if (i >= n && i < 3 * n && i % n >= seam) {
                             assertEquals(original[ch][offset + i % n], data[ch][offset + i], 0);
-                        } else if (i < n || i >= 3 * n + seam) {
+                        } else if (i < n || i >= release) {
                             assertEquals(original[ch][offset + i], data[ch][offset + i], 0);
                         }
                     }
@@ -88,21 +90,26 @@ public class BeatLoopTest {
     }
 
     @Test public void seamsAreSmoothAndReleaseIntoCurrentLiveAudio() {
-        float[] pcm = new float[13000];
+        float[] pcm = new float[16500];
         Arrays.fill(pcm, 0, 4000, .75f);
-        Arrays.fill(pcm, 4000, 12000, -.75f);
-        Arrays.fill(pcm, 12000, pcm.length, .35f);
+        Arrays.fill(pcm, 4000, pcm.length, -.75f);
         BeatLoop.Cue cue = cue(8);
         BeatLoop loop = new BeatLoop(8000);
         loop.process(cue, new float[][]{pcm}, 0, pcm.length);
         for (int pass = 1; pass <= 3; pass++) {
             int start = pass * 4000;
             assertEquals(-.75f, pcm[start], 0);
-            assertEquals(pass == 3 ? .35f : .75f, pcm[start + 39], .00001f);
+            assertEquals(.75f, pcm[start + 39], .001f);
             for (int i = start + 1; i <= start + 40; i++) {
                 assertTrue(Math.abs(pcm[i] - pcm[i - 1]) < .06f);
             }
         }
+        assertEquals(0, pcm[14000], .001);
+        for (int i = 12040; i < 16000; i++) {
+            assertTrue(pcm[i] <= pcm[i-1] && pcm[i-1] - pcm[i] < .001);
+        }
+        assertEquals(-.75f, pcm[15999], 0);
+        assertEquals(-.75f, pcm[16000], 0);
         assertFalse(loop.select(cue));
     }
 

@@ -15,9 +15,11 @@ AutoMix picks whole four-beat bars based on tempo, beat confidence, energy, key 
 | 32–60 beats | 16–30 s | 4 beats |
 | 64 beats | 32 s | 8 beats |
 
-A clear, uncrowded beat can repeat twice around the bass change. Five-millisecond crossfades smooth the joins. Repeats replace frames in place, so the queue and video keep moving. The loop adds no playback time. A late cue, interrupted stream or near-silent phrase cancels the repeat.
+A clear phrase repeats three to six times during the bass change. The first two repeats play at full loop strength. The rest gradually dissolve into live audio with a smooth complementary crossfade. Five-millisecond crossfades smooth the joins. Repeats replace frames in place, so the queue and video keep moving. The loop adds no playback time. A late cue, interrupted stream or near-silent phrase cancels the repeat.
 
 ## Optional stem mixing
+
+**Auto** compares the vocal share of the first four seconds of the separated tracks and keeps the more prominent voice over the other backing. A near tie favors the incoming voice. The order stays fixed through the blend. Read `StemMix.order()` to display the resolved choice.
 
 **Vocals first** brings the next singer in over the current backing. **Beat first** puts the next backing under the current singer. The latter skips the outgoing beat loop so a line of singing cannot get caught in it. The model estimates a vocal waveform. Subtracting that estimate from the original gives one backing track containing drums, bass and other instruments. Vocal bleed and artifacts are possible.
 
@@ -33,7 +35,7 @@ Build with JDK 21 and the Gradle wrapper. The compiled library targets Java 8.
 ./gradlew clean build
 ```
 
-The [prerelease](https://github.com/saboooor/automix-core/releases/tag/v1.1.0-dev.1) includes the JARs, sources and SHA-256 checksums. For a source dependency, declare the repository in `settings.gradle.kts` and the tagged module in the consuming project.
+The [prerelease](https://github.com/saboooor/automix-core/releases/tag/v1.1.0-dev.2) includes the JARs, sources and SHA-256 checksums. For a source dependency, declare the repository in `settings.gradle.kts` and the tagged module in the consuming project.
 
 ```kotlin
 // settings.gradle.kts
@@ -52,7 +54,7 @@ if (localAutoMix != null) {
 ```kotlin
 // build.gradle.kts
 dependencies {
-    implementation("ca.saboor:automix-core:v1.1.0-dev.1")
+    implementation("ca.saboor:automix-core:v1.1.0-dev.2")
 }
 ```
 

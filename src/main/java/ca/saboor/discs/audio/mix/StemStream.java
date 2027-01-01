@@ -156,16 +156,27 @@ public final class StemStream {
             model.separate(input, voice);
             if (!valid(owner)) return;
             // Reject corrupt output as a whole. A bad window must never poison subsequent PCM.
-            double energy = 0, reference = 0;
+            double energy = 0, reference = 0, vocalEnergy = 0, backingEnergy = 0;
+            boolean decide = owner.needsOrder();
             for (int i = 0; i < SAMPLES; i++) {
                 float v = voice[i];
                 if (!Float.isFinite(v) || Math.abs(v) > 4) throw new IllegalStateException("Invalid vocal estimate");
                 energy += (double) v * v;
                 reference += (double) input[i] * input[i];
+                // Compare the same four seconds used for the first playback step.
+                // Exclude the pre-roll and the model's padded window edges.
+                if (decide && i >= 2 * RATE * HISTORY_MS / 1000 && i < 2 * RATE * (HISTORY_MS + 1000 * STEP_SECONDS) / 1000) {
+                    double backing = input[i] - v;
+                    vocalEnergy += (double) v * v;
+                    backingEnergy += backing * backing;
+                }
             }
             if (energy > reference * 4 + SAMPLES * 1e-9)
                 throw new IllegalStateException("Vocal estimate exceeds the input energy");
-            if (valid(owner)) result = new Window(start, owner, voice);
+            if (valid(owner)) {
+                if (decide) owner.observe(vocalEnergy, backingEnergy);
+                result = new Window(start, owner, voice);
+            }
         } catch (Exception | LinkageError | OutOfMemoryError failure) {
             if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
             if (valid(owner)) failed = true;

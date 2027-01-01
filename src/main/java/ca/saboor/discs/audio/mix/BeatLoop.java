@@ -6,12 +6,11 @@ package ca.saboor.discs.audio.mix;
  * player advances normally. No seek, additional queue entry, latency or tempo reset.
  */
 public final class BeatLoop {
-    private static final int REPEATS = 2;
     private static final int SEAM_MS = 5;
 
     /** One immutable cue per transition. The audio thread never reads a playback clock. */
     public static final class Cue {
-        public final int beats;
+        public final int beats, repeats;
         public final long captureAtMs;
         public final double phraseMs;
         private final long lateLimitMs;
@@ -20,6 +19,9 @@ public final class BeatLoop {
 
         private Cue(int beats, double beatMs, int overlapBeats, double tempo) {
             this.beats = beats;
+            // Leave at least 1/16 of the transition clear. Keep short fills from
+            // turning into a long stutter when the player offers extra bars.
+            repeats = Math.min(6, overlapBeats * 7 / (16 * beats));
             this.beatMs = beatMs;
             this.tempo = tempo;
             this.overlapBeats = overlapBeats;
@@ -51,7 +53,7 @@ public final class BeatLoop {
     }
 
     private static int phraseBeats(int overlapBeats) {
-        // Keep both repeats near the handover and ahead of the final tempo release.
+        // Capture a complete phrase ending at the handover.
         return overlapBeats >= 64 ? 8 : overlapBeats >= 32 ? 4 : overlapBeats >= 16 ? 2 : 1;
     }
 
@@ -79,7 +81,7 @@ public final class BeatLoop {
     private final int rate;
     private Cue selected;
     private float[] phrase;
-    private int frames, seam, position, pass;
+    private int frames, seam, position, pass, fadeStart, repeatFrames;
     private double energy;
     private float left, right;
 
@@ -93,6 +95,8 @@ public final class BeatLoop {
             if (cue != null && rate >= 8000 && rate <= 192000) {
                 frames = (int) Math.round(rate * cue.phraseMs / 1000.0);
                 seam = rate * SEAM_MS / 1000;
+                repeatFrames = frames * cue.repeats;
+                fadeStart = 2 * frames;
                 phrase = new float[2 * (frames + seam)];
             }
         }
@@ -135,24 +139,31 @@ public final class BeatLoop {
             return;
         }
 
-        boolean exiting = pass > REPEATS;
         if (position < seam) {
             // Keep the continuation of the captured waveform. Crossfade that tail into each
-            // restart and finally into the current live sound, without shortening a single beat.
+            // restart without shortening a single beat.
             int tail = frames * 2 + index;
             if (pass == 1) {
                 phrase[tail] = l;
                 phrase[tail + 1] = r;
             }
             double mix = MixRules.ease((double) position / (seam - 1));
-            left = (float) (phrase[tail] * (1 - mix) + (exiting ? l : phrase[index]) * mix);
-            right = (float) (phrase[tail + 1] * (1 - mix) + (exiting ? r : phrase[index + 1]) * mix);
+            left = (float) (phrase[tail] * (1 - mix) + phrase[index] * mix);
+            right = (float) (phrase[tail + 1] * (1 - mix) + phrase[index + 1] * mix);
         } else {
             left = phrase[index];
             right = phrase[index + 1];
         }
-        if (++position == (exiting ? seam : frames)) {
-            if (exiting) discard();
+        // One continuous release across phrase boundaries. Complementary gains
+        // keep correlated samples bounded and reach exactly live PCM at the end.
+        int frame = (pass - 1) * frames + position;
+        if (frame >= fadeStart) {
+            double live = MixRules.ease((double) (frame - fadeStart) / (repeatFrames - 1 - fadeStart));
+            left = (float) (left * (1 - live) + l * live);
+            right = (float) (right * (1 - live) + r * live);
+        }
+        if (++position == frames) {
+            if (pass == selected.repeats) discard();
             else {
                 pass++;
                 position = 0;

@@ -6,15 +6,15 @@ An optional local CPU separator for [vc-addon-discs](https://github.com/saboooor
 
 Use a stem-capable plugin build and a 64-bit JDK 17 or newer that meets your server's requirements. Use a server on which you can start a local Java process and load native CPU libraries. The pinned ONNX Runtime JAR includes Linux x64 and arm64, Windows x64 and macOS arm64 libraries. Test your own hardware with both songs playing.
 
-1. Get `automix-stem-worker-1.1.0-dev.1.jar` and `SHA256SUMS` from the [matching prerelease](https://github.com/saboooor/automix-core/releases/tag/v1.1.0-dev.1). Verify the worker checksum. Keep the installer outside the server’s `plugins` directory.
+1. Get `automix-stem-worker-1.1.0-dev.2.jar` and `SHA256SUMS` from the [matching prerelease](https://github.com/saboooor/automix-core/releases/tag/v1.1.0-dev.2). Verify the worker checksum. Keep the installer outside the server’s `plugins` directory.
 2. From the server root, run this command as the server owner. It downloads about 85 MB over HTTPS to the plugin's data directory. To install offline, run it on another computer and copy the resulting `automix-stems` folder into the same location on the server.
 
 ```sh
-java -jar automix-stem-worker-1.1.0-dev.1.jar install plugins/vc-addon-discs/automix-stems
+java -jar automix-stem-worker-1.1.0-dev.2.jar install plugins/vc-addon-discs/automix-stems
 ```
 
 3. The directory should contain `worker.jar`, `onnxruntime.jar` and `UVR_MDXNET_1_9703.onnx`. Only the server owner should be able to change these files. The installer verifies exact sizes and SHA-256 digests and reuses matching files. The worker checks the runtime and model again at startup. There is no download during playback.
-4. In the jukebox’s **Mixing** menu, enable **AutoMix** and cycle **Stem mixing** to **Vocals first** or **Beat first**. Start a fresh queue of seekable tracks. The outgoing and incoming tracks both need a decoded buffer. A normal blend remains available for short, unaligned or manual transitions.
+4. In the jukebox’s **Mixing** menu, enable **AutoMix** and cycle **Stem mixing** to **Auto**, **Vocals first** or **Beat first**. Start a fresh queue of seekable tracks. The outgoing and incoming tracks both need a decoded buffer. A normal blend remains available for short, unaligned or manual transitions.
 5. To turn the effect off, cycle **Stem mixing** to **Off**. To remove the worker, stop the server and remove the `automix-stems` folder. Stop the server before replacing an installed worker.
 
 ## Resources and troubleshooting

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "ca.saboor"
-version = "1.1.0-dev.1"
+version = "1.1.0-dev.2"
 
 subprojects {
     group = rootProject.group

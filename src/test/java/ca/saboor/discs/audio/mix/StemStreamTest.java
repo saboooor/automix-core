@@ -13,6 +13,38 @@ public final class StemStreamTest {
         for (int i = 0; i < pcm.length; i += 2) out[i] = out[i+1] = .5f * (pcm[i] + pcm[i+1]);
     };
 
+    @Test public void autoComparesTheActualStemsOnceAndIgnoresOverallGain() {
+        for (boolean outgoingVoice : new boolean[]{true,false}) {
+            StemMix pair = new StemMix(StemMix.Mode.parse("AUTO"));
+            StemStream a = new StemStream(24000, Runnable::run, CENTER);
+            StemStream b = new StemStream(24000, Runnable::run, CENTER);
+            pair.update(.5);
+            for (int packet = 0; packet < 420; packet++) {
+                a.prepare(pair.outgoing);
+                b.prepare(pair.incoming);
+                for (int i = 0; i < 480; i++) {
+                    a.push(.05f, outgoingVoice ? .05f : -.05f);
+                    b.push(.6f, outgoingVoice ? -.6f : .6f);
+                }
+            }
+            StemMix.Mode expected = outgoingVoice ? StemMix.Mode.BEAT_FIRST : StemMix.Mode.VOCALS_FIRST;
+            assertTrue(pair.active());
+            assertEquals(expected, pair.order());
+            pair.incoming.observe(outgoingVoice ? 1 : 0, outgoingVoice ? 0 : 1);
+            assertEquals(expected, pair.order());
+            assertEquals(.05f, a.left(), .001);
+            assertEquals(.6f, b.left(), .001);
+        }
+    }
+
+    @Test public void autoWaitsForBothEstimatesAndBreaksTiesConsistently() {
+        StemMix pair = new StemMix(StemMix.Mode.AUTO);
+        pair.incoming.observe(1, 1);
+        assertEquals(StemMix.Mode.AUTO, pair.order());
+        pair.outgoing.observe(1, 1);
+        assertEquals(StemMix.Mode.VOCALS_FIRST, pair.order());
+    }
+
     @Test public void explicitModesUseOppositeStemsWithSmoothEdges() {
         assertFalse(StemMix.eligible(StemMix.Mode.OFF, true, 32_000));
         assertFalse(StemMix.eligible(StemMix.Mode.VOCALS_FIRST, false, 32_000));
@@ -22,7 +54,8 @@ public final class StemStreamTest {
         assertTrue(StemMix.allowBeatLoop(StemMix.Mode.VOCALS_FIRST));
         assertEquals(StemMix.Mode.OFF, StemMix.Mode.parse(null));
         assertEquals(StemMix.Mode.OFF, StemMix.Mode.parse("unknown"));
-        assertEquals(StemMix.Mode.VOCALS_FIRST, StemMix.Mode.OFF.next());
+        assertEquals(StemMix.Mode.AUTO, StemMix.Mode.OFF.next());
+        assertEquals(StemMix.Mode.VOCALS_FIRST, StemMix.Mode.AUTO.next());
         assertEquals(StemMix.Mode.BEAT_FIRST, StemMix.Mode.VOCALS_FIRST.next());
         assertEquals(StemMix.Mode.OFF, StemMix.Mode.BEAT_FIRST.next());
         for (StemMix.Mode mode : new StemMix.Mode[]{StemMix.Mode.VOCALS_FIRST, StemMix.Mode.BEAT_FIRST}) {
